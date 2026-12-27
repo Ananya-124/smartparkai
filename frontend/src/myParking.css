@@ -1,0 +1,15 @@
+.my-parking { max-width: 1120px; margin: 0 auto; display: grid; gap: 20px; color: #17263c; }
+.parking-intro h1 { margin: 6px 0; font-size: clamp(2rem, 4vw, 3rem); color: #142b49; }
+.parking-intro p, .parking-panel p { color: #52647a; line-height: 1.5; }
+.parking-panel { background: white; border: 1px solid #dce4ee; border-radius: 16px; padding: clamp(18px, 3vw, 28px); }
+.parking-panel h2 { margin: 0 0 16px; color: #193454; font-size: 1.3rem; }
+.parking-warning, .parking-success { padding: 14px 18px; border-radius: 10px; background: #fff4d9; color: #704a0c; }
+.parking-success { background: #e4f6ee; color: #185a40; }
+.parking-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px; align-items: end; }
+.parking-form label { display: grid; gap: 6px; color: #31455f; font-size: .9rem; font-weight: 600; }
+.parking-form input, .parking-form select, .parking-form textarea { width: 100%; min-width: 0; border: 1px solid #cbd7e4; border-radius: 8px; background: #fff; padding: 10px; color: #17263c; font: inherit; }
+.my-parking button { border: 0; border-radius: 8px; padding: 10px 15px; background: #174578; color: white; font: inherit; font-weight: 600; cursor: pointer; }
+.my-parking button:disabled { opacity: .55; cursor: not-allowed; }
+.parking-entry { border-top: 1px solid #dce4ee; padding: 16px 0; overflow-wrap: anywhere; }
+.parking-entry p { margin: 6px 0; }
+.parking-entry summary { cursor: pointer; color: #174578; margin: 8px 0; }

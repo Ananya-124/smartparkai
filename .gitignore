@@ -27,3 +27,11 @@ backend/recording_storage/
 Smart-Parking-Vehicle-Localization/
 smartpark-colab-source.zip
 test-videos/
+
+# Local PKLot download, sampled source images, and preparation artifacts
+backend/pklot-preparation/
+
+# Generated parking diagnostics can contain local video/frame observations
+backend/parking-diagnostic-report.md
+backend/parking-diagnostic.jsonl
+backend/parking-raw-diagnostic.jsonl
