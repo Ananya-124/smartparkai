@@ -95,6 +95,9 @@ class Camera(CreatedAt, Base):
     parking_capacity: Mapped[int | None] = mapped_column()
     status: Mapped[CameraStatus] = mapped_column(enum_type(CameraStatus, "camera_status"), default=CameraStatus.offline, server_default="offline")
     facility: Mapped["Facility"] = relationship(back_populates="cameras")
+    parking_layout: Mapped["CameraParkingLayout | None"] = relationship(
+        back_populates="camera", cascade="all, delete-orphan", uselist=False
+    )
     occupancy_records: Mapped[list["OccupancyRecord"]] = relationship(back_populates="camera", passive_deletes="all")
     estimates: Mapped[list["CameraOccupancyEstimate"]] = relationship(back_populates="camera", passive_deletes="all")
 
@@ -200,3 +203,38 @@ class ParkingSpaceHistory(Base):
     detection_confidence: Mapped[float] = mapped_column(Float)
     occupancy_confidence: Mapped[float | None] = mapped_column(Float)
     observed_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+
+
+class CameraParkingLayout(Base):
+    """Administrator-maintained bay geometry, separate from AI detections."""
+    __tablename__ = "camera_parking_layouts"
+    __table_args__ = (
+        UniqueConstraint("camera_id", name="uq_camera_parking_layout_camera"),
+        CheckConstraint("reference_width > 0 AND reference_height > 0", name="ck_camera_layout_dimensions"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    camera_id: Mapped[int] = mapped_column(ForeignKey("cameras.id", ondelete="CASCADE"), nullable=False)
+    reference_width: Mapped[int] = mapped_column(nullable=False)
+    reference_height: Mapped[int] = mapped_column(nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # A still is stored with the layout so the editor can be reopened after restart.
+    reference_frame: Mapped[bytes | None] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, onupdate=utc_now,
+                                                   server_default=func.now())
+    camera: Mapped["Camera"] = relationship(back_populates="parking_layout")
+    bays: Mapped[list["CameraParkingBay"]] = relationship(back_populates="layout", cascade="all, delete-orphan")
+
+
+class CameraParkingBay(Base):
+    __tablename__ = "camera_parking_bays"
+    __table_args__ = (UniqueConstraint("layout_id", "bay_id", name="uq_camera_layout_bay_id"),)
+    # UUID string is generated once by the editor and remains stable through edits.
+    bay_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    layout_id: Mapped[str] = mapped_column(ForeignKey("camera_parking_layouts.id", ondelete="CASCADE"),
+                                           nullable=False, index=True)
+    polygon: Mapped[list] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, onupdate=utc_now,
+                                                   server_default=func.now())
+    layout: Mapped["CameraParkingLayout"] = relationship(back_populates="bays")

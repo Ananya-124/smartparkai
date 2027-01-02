@@ -1,13 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Film, Upload } from 'lucide-react'
 import { cameraApi, errorMessage } from '../services/cameraApi'
-import { recordingApi, type Frame, type Recording } from '../services/recordingApi'
+import { recordingApi, type Frame, type PKLotReference, type Recording, type VehicleFrame } from '../services/recordingApi'
 import type { Camera, Facility } from '../types/camera'
 import { RecordingDiagnostics } from '../components/RecordingDiagnostics'
+import { RecordingInsights } from '../components/RecordingInsights'
 
 const active = (r: Recording) => r.status === 'queued' || r.status === 'running'
 
 export function RecordingsPage() {
+  const [searchParams] = useSearchParams()
+  const deepLinkApplied = useRef('')
+  const requestedRecording = searchParams.get('recording')
+  const requestedFrame = searchParams.get('frame')
   const [facilities, setFacilities] = useState<Facility[]>([])
   const [facility, setFacility] = useState('')
   const [file, setFile] = useState<File | null>(null)
@@ -24,12 +30,29 @@ export function RecordingsPage() {
   const [frameIndex, setFrameIndex] = useState(0)
   const [frameOffset, setFrameOffset] = useState(0)
   const [frameTotal, setFrameTotal] = useState(0)
+  const [vehicleFrame, setVehicleFrame] = useState<VehicleFrame | null>(null)
+  const [pklotReference, setPklotReference] = useState<PKLotReference | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [addingFacility, setAddingFacility] = useState(false)
   const [facilityName, setFacilityName] = useState('')
   const [facilityAddress, setFacilityAddress] = useState('')
   const current = rows.find(r => r.id === selected)
+
+  useEffect(() => {
+    if (requestedRecording && selected !== requestedRecording && rows.some(row => row.id === requestedRecording)) {
+      choose(requestedRecording)
+    }
+  }, [requestedRecording, rows, selected])
+
+  useEffect(() => {
+    if (!requestedRecording || requestedFrame === null || selected !== requestedRecording || !frames.length) return
+    const key = `${requestedRecording}:${requestedFrame}`
+    if (deepLinkApplied.current === key) return
+    const target = Number(requestedFrame)
+    const index = frames.findIndex(item => item.frame_number === target)
+    if (index >= 0) { setFrameIndex(index); deepLinkApplied.current = key }
+  }, [requestedRecording, requestedFrame, selected, frames])
 
   useEffect(() => {
     let alive = true
@@ -122,6 +145,23 @@ export function RecordingsPage() {
       ? 100 * frameSpaces.filter(space => space.status === 'occupied').length / frameSpaces.length
       : null,
   } : null
+  useEffect(() => {
+    let alive = true
+    if (!selected || !frame) { setVehicleFrame(null); return () => { alive = false } }
+    recordingApi.vehicles(selected, frame.frame_number)
+      .then(result => { if (alive) setVehicleFrame(result) })
+      .catch(() => { if (alive) setVehicleFrame({ status: 'unavailable', count: 0,
+        counts_by_class: { car: 0, motorcycle: 0, bus: 0, truck: 0 }, items: [] }) })
+    return () => { alive = false }
+  }, [selected, frame?.frame_number])
+  useEffect(() => {
+    let alive = true
+    if (!selected || !frame) { setPklotReference(null); return () => { alive = false } }
+    recordingApi.pklotReference(selected, frame.frame_number)
+      .then(result => { if (alive) setPklotReference(result) })
+      .catch(() => { if (alive) setPklotReference({ available: false, reason: 'frame_mismatch' }) })
+    return () => { alive = false }
+  }, [selected, frame?.frame_number])
   return <>
     <div className="page-heading"><div className="eyebrow section-eyebrow">VIDEO OPERATIONS</div>
       <h1>Recorded CCTV analysis</h1><p>Upload a recording to identify parking bays and review estimated occupancy.</p></div>
@@ -180,20 +220,69 @@ export function RecordingsPage() {
       {current.error && <div className="notice error" role="alert">{current.error}</div>}
       <video className="recording-video" src={recordingApi.source(current.id)} controls />
       <p className="help-text">{frame
-        ? `Counts below match selected frame ${frame.frame_number} at ${frame.video_time_seconds.toFixed(2)}s.`
-        : 'Counts will appear when a sampled frame is available.'}</p>
-      <div className="metric-list">
-        <div><span>Detected spaces</span><strong>{frameSummary?.total ?? '—'}</strong></div>
-        <div><span>Available</span><strong>{frameSummary?.available ?? '—'}</strong></div>
-        <div><span>Occupied</span><strong>{frameSummary?.occupied ?? '—'}</strong></div>
-        <div><span>Uncertain</span><strong>{frameSummary?.uncertain ?? '—'}</strong></div>
-        <div><span>Occupied / detected</span><strong>{frameSummary?.percentage == null ? '—' : frameSummary.percentage.toFixed(1) + '%'}</strong></div>
-      </div>
-      <p className="help-text">Counts describe the selected frame. Uncertain candidates remain visible and are not counted as available.</p>
-      {current.status === 'completed' && frame && frameSummary?.total === 0 &&
-        <div className="notice neutral">No parking bays were detected in selected frame {frame.frame_number} at {frame.video_time_seconds.toFixed(2)}s. Check the annotated frame and model suitability for this camera.</div>}
+        ? `Selected frame ${frame.frame_number} at ${frame.video_time_seconds.toFixed(2)}s.`
+        : 'Results will appear when a sampled frame is available.'}</p>
+      <RecordingInsights id={current.id} status={current.status} selectedFrame={frame?.frame_number}
+        onSelectFrame={number => {
+          const index = frames.findIndex(item => item.frame_number === number)
+          if (index >= 0) setFrameIndex(index)
+        }} />
+      {pklotReference?.available && frame && <section className="pklot-reference" aria-label="Verified PKLot parking space analysis">
+        <div className="panel-heading"><div><h2>Parking Space Analysis — Verified PKLot Reference</h2>
+          <p>Original PKLot polygons and occupancy labels for this matched frame.</p></div></div>
+        <p className="help-text">Source: {pklotReference.source_image} · pHash distance {pklotReference.perceptual_hash_distance}
+          {' · '}pixel MAE {pklotReference.mean_absolute_pixel_error_rgb?.toFixed(2)}</p>
+        <div className="metric-list">
+          <div><span>Total spaces</span><strong>{pklotReference.total_spaces}</strong></div>
+          <div><span>Known spaces</span><strong>{pklotReference.known_spaces}</strong></div>
+          <div><span>Available</span><strong>{pklotReference.available_spaces}</strong></div>
+          <div><span>Occupied</span><strong>{pklotReference.occupied_spaces}</strong></div>
+          <div><span>Unknown</span><strong>{pklotReference.unknown_spaces}</strong></div>
+        </div>
+        <img className="recording-image" src={recordingApi.pklotReferenceImage(current.id, frame.frame_number)}
+          alt={`Verified PKLot parking-space reference for frame ${frame.frame_number}`} />
+        <p className="help-text">Green = available · red = occupied · yellow = unknown. This is ground-truth reference data, not a live AI prediction.</p>
+      </section>}
+      {pklotReference && !pklotReference.available && <>
+        <div className="notice neutral">No verified PKLot reference matches this recording frame. The PKLot demo annotations are not applied.</div>
+        <h2>Parking Space Analysis — Production AI</h2>
+        <div className="metric-list">
+          <div><span>Detected spaces</span><strong>{frameSummary?.total ?? '—'}</strong></div>
+          <div><span>Available</span><strong>{frameSummary?.available ?? '—'}</strong></div>
+          <div><span>Occupied</span><strong>{frameSummary?.occupied ?? '—'}</strong></div>
+          <div><span>Uncertain</span><strong>{frameSummary?.uncertain ?? '—'}</strong></div>
+          <div><span>Occupied / detected</span><strong>{frameSummary?.percentage == null ? '—' : frameSummary.percentage.toFixed(1) + '%'}</strong></div>
+        </div>
+        <p className="help-text">Counts describe production AI predictions for this selected frame. Uncertain candidates remain visible and are not counted as available.</p>
+        {current.status === 'completed' && frame && frameSummary?.total === 0 &&
+          <div className="notice neutral">No parking bays were detected by production AI in selected frame {frame.frame_number} at {frame.video_time_seconds.toFixed(2)}s.</div>}
+        {frame && <img className="recording-image" src={recordingApi.image(current.id, frame.frame_number)} alt="Production AI parking-space predictions" />}
+        {frame && <div className="recording-list">{frame.spaces.map(s => <div className="recording-row" key={s.space_id}>
+          <span>{s.space_id.slice(0, 8)} · {s.status}</span>
+          <span className="help-text">Detection {(s.detection_confidence * 100).toFixed(1)}% · Occupancy {s.occupancy_confidence == null ? '—' : (s.occupancy_confidence * 100).toFixed(1) + '%'}</span>
+        </div>)}</div>}
+      </>}
+      {pklotReference === null && <p className="help-text" role="status">Checking for a verified PKLot source-frame match…</p>}
+      <section className="vehicle-detections" aria-label="AI vehicle detections">
+      <h3>Vehicle detections · selected frame · AI</h3>
+      {vehicleFrame?.status === 'unavailable' && <p className="help-text">Vehicle detection is unavailable for this frame.</p>}
+      {vehicleFrame?.status === 'not_recorded' && <p className="help-text">Vehicle results were not saved for this older recording.</p>}
+      {vehicleFrame?.status === 'available' && <>
+        <img className="recording-image" src={recordingApi.vehicleImage(current.id, frame?.frame_number ?? 0)}
+          alt={`AI vehicle detections for frame ${frame?.frame_number ?? 0}`} />
+        {!pklotReference?.available && <>
+          <div className="metric-list">
+            <div><span>Detected vehicles</span><strong>{vehicleFrame.count}</strong></div>
+            <div><span>Cars</span><strong>{vehicleFrame.counts_by_class.car}</strong></div>
+            <div><span>Motorcycles</span><strong>{vehicleFrame.counts_by_class.motorcycle}</strong></div>
+            <div><span>Buses</span><strong>{vehicleFrame.counts_by_class.bus}</strong></div>
+            <div><span>Trucks</span><strong>{vehicleFrame.counts_by_class.truck}</strong></div>
+          </div>
+          <p className="help-text">Vehicle counts are detections in this frame; they are not parking-space or availability counts.</p>
+        </>}
+      </>}
+      </section>
       {frame && <>
-        <img className="recording-image" src={recordingApi.image(current.id, frame.frame_number)} alt="Annotated parking bays" />
         <div className="button-row">
           <button className="secondary-button" disabled={!frameIndex && !frameOffset} onClick={() => {
             if (frameIndex) setFrameIndex(i => i - 1)
@@ -205,10 +294,6 @@ export function RecordingsPage() {
             else setFrameIndex(i => i + 1)
           }}>Next</button>
         </div>
-        <div className="recording-list">{frame.spaces.map(s => <div className="recording-row" key={s.space_id}>
-          <span>{s.space_id.slice(0, 8)} · {s.status}</span>
-          <span className="help-text">Detection {(s.detection_confidence * 100).toFixed(1)}% · Occupancy {s.occupancy_confidence == null ? '—' : (s.occupancy_confidence * 100).toFixed(1) + '%'}</span>
-        </div>)}</div>
       </>}
       {!frames.length && <p className="help-text">No sampled frames available yet.</p>}
     </section>}

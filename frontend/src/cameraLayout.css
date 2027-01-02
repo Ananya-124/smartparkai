@@ -1,0 +1,30 @@
+.camera-layout-panel { display: grid; gap: 16px; }
+.camera-layout-panel .panel-heading h2 { display: flex; align-items: center; gap: 9px; margin: 0; }
+.layout-state { border-radius: 999px; padding: 6px 12px; background: #eef1f6; color: #56677f; font-weight: 700; }
+.layout-state.is-active { background: #e2f6ea; color: #147242; }
+.layout-reference-upload { display: grid; gap: 8px; }
+.layout-reference-upload label { width: fit-content; display: inline-flex; align-items: center; gap: 8px; }
+.layout-reference-upload input, .layout-replace-frame input { display: none; }
+.layout-meta { color: #586d89; font-size: .9rem; }
+.layout-canvas-wrap { position: relative; width: 100%; max-height: 72vh; display: flex; justify-content: center; overflow: auto; background: #0e1727; border-radius: 10px; }
+.layout-reference-image { display: block; width: 100%; height: 100%; object-fit: fill; }
+.layout-drawing-layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; touch-action: none; cursor: crosshair; }
+.layout-bay { fill: rgba(42, 113, 239, .16); stroke: #2b72ed; stroke-width: 3; vector-effect: non-scaling-stroke; cursor: pointer; }
+.layout-bay.selected { fill: rgba(14, 183, 131, .18); stroke: #13a87d; stroke-width: 4; }
+.layout-bay-label { fill: white; stroke: #13213a; stroke-width: 4px; paint-order: stroke; font: 700 25px Inter, sans-serif; pointer-events: none; }
+.layout-vertex { fill: #fff; stroke: #13a87d; stroke-width: 3; vector-effect: non-scaling-stroke; cursor: move; touch-action: none; }
+.layout-draft { fill: rgba(255, 190, 37, .12); stroke: #f5aa18; stroke-width: 4; stroke-dasharray: 8 5; vector-effect: non-scaling-stroke; }
+.layout-draft-point { fill: #fff; stroke: #f5aa18; stroke-width: 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+.layout-editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.layout-editor-actions .primary-button, .layout-editor-actions .secondary-button { display: inline-flex; align-items: center; gap: 7px; }
+.layout-active-toggle { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; }
+.danger-button { color: #a02b36; border-color: #e8b9bd; }
+.layout-bay-list { display: grid; gap: 6px; }
+.layout-bay-list summary { cursor: pointer; font-weight: 650; }
+.layout-bay-list button { width: 100%; text-align: left; padding: 8px 10px; border: 1px solid #dce3ee; border-radius: 7px; background: white; color: #263c5d; }
+.layout-bay-list button.selected { border-color: #2b72ed; background: #f0f5ff; }
+.layout-replace-frame { justify-self: end; color: #526986; font-size: .88rem; text-decoration: underline; cursor: pointer; }
+@media (max-width: 700px) {
+  .camera-layout-panel .panel-heading { align-items: flex-start; }
+  .layout-editor-actions { align-items: stretch; flex-direction: column; }
+}

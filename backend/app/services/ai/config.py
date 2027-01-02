@@ -10,6 +10,7 @@ class AISettings(BaseModel):
     model_path: str = "models/yolo11n.pt"
     vehicle_classes: str = "car,motorcycle,bus,truck"
     confidence: float = Field(default=0.35, gt=0, le=1)
+    recording_confidence: float = Field(default=0.05, gt=0, le=1)
     processing_fps: float = Field(default=5, gt=0, le=60)
     frame_skip: int = Field(default=1, ge=1, le=100)
     dwell_seconds: float = Field(default=10, gt=0, le=3600)

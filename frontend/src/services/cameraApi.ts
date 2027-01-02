@@ -1,6 +1,7 @@
 import type {
   Camera, CameraCreate, ConnectionStatus, DetectionSnapshot, EstimateSnapshot,
   Facility, Page, ProcessingStatus, ParkingZone, ParkingSlot,
+  CameraParkingLayout,
 } from '../types/camera'
 import { apiUrl } from './api'
 
@@ -73,6 +74,26 @@ export const cameraApi = {
   stop: (id: number) => json<ProcessingStatus>(`${cameraPath(id)}/processing/stop`, { method: 'POST' }),
   capacity: (id: number, parking_capacity: number) => json<{ camera_id: number; parking_capacity: number }>(
     `${cameraPath(id)}/capacity`, { method: 'PATCH', ...jsonBody({ parking_capacity }) },
+  ),
+  layout: (id: number, signal?: AbortSignal) => optional<CameraParkingLayout>(`${cameraPath(id)}/parking-layout`, signal),
+  layoutReferenceFrame: (id: number, version?: string) => apiUrl(
+    `${cameraPath(id)}/parking-layout/reference-frame${version ? `?v=${encodeURIComponent(version)}` : ''}`,
+  ),
+  saveLayoutReferenceFrame: (id: number, file: File, replace = false) => json<CameraParkingLayout>(
+    `${cameraPath(id)}/parking-layout/reference-frame${replace ? '?replace_layout=true' : ''}`,
+    { method: 'PUT', headers: { 'Content-Type': file.type }, body: file },
+  ),
+  saveLayout: (id: number, body: Pick<CameraParkingLayout, 'reference_width' | 'reference_height' | 'active'> &
+      { bays: Array<Pick<CameraParkingLayout['bays'][number], 'bay_id' | 'polygon'>> }) =>
+    json<CameraParkingLayout>(`${cameraPath(id)}/parking-layout`, { method: 'PUT', ...jsonBody(body) }),
+  updateLayoutBay: (id: number, bay_id: string, polygon: [number, number][]) =>
+    json<CameraParkingLayout>(`${cameraPath(id)}/parking-layout/bays/${encodeURIComponent(bay_id)}`,
+      { method: 'PUT', ...jsonBody({ bay_id, polygon }) }),
+  deleteLayoutBay: (id: number, bay_id: string) => request(
+    `${cameraPath(id)}/parking-layout/bays/${encodeURIComponent(bay_id)}`, { method: 'DELETE' },
+  ),
+  setLayoutActive: (id: number, active: boolean) => json<CameraParkingLayout>(
+    `${cameraPath(id)}/parking-layout`, { method: 'PATCH', ...jsonBody({ active }) },
   ),
   detections: (id: number, signal?: AbortSignal) => optional<DetectionSnapshot>(`${cameraPath(id)}/detections/latest`, signal),
   estimate: (id: number, signal?: AbortSignal) => optional<EstimateSnapshot>(`${cameraPath(id)}/occupancy/latest`, signal),

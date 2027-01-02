@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { evaluateRecommendations, type Preferences, type Recommendation } from '../services/recommendationApi'
 import { percent } from '../services/analyticsApi'
+import { PKLotDemoContext } from '../components/PKLotDemoContext'
+import { RecordingInsights } from '../components/RecordingInsights'
+import { useSearchParams } from 'react-router-dom'
 
 const defaults: Preferences = { accessibility_required: false }
 const value = (n: number | null) => n == null ? '—' : n.toString()
@@ -30,6 +33,8 @@ function FacilityCard({ item }: { item: Recommendation }) {
 }
 
 export function RecommendationsPage() {
+  const [searchParams] = useSearchParams()
+  const recordingId = searchParams.get('recording')
   const [vehicle, setVehicle] = useState('')
   const [preferred, setPreferred] = useState('')
   const [category, setCategory] = useState('')
@@ -62,6 +67,8 @@ export function RecommendationsPage() {
   return <>
     <div className="page-heading"><div className="eyebrow section-eyebrow">PARKING GUIDANCE</div>
       <h1>Parking recommendations</h1><p>Compare facilities using recent confirmed observations and suitability.</p></div>
+    {recordingId && <RecordingInsights id={recordingId} />}
+    {!recordingId && <PKLotDemoContext mode="recommendations" />}
     <section className="panel register-panel">
       <h2>Preferences</h2>
       <form className="form-grid" onSubmit={e => {

@@ -26,7 +26,7 @@ def test_pipeline_requires_stable_visual_evidence():
 def test_no_classifier_never_invents_occupancy():
     polygon = ((.1, .1), (.4, .1), (.4, .4), (.1, .4))
     segmenter = SimpleNamespace(detect=lambda frame: [SpaceDetection(polygon, .95)])
-    pipeline = ParkingSpacePipeline(SpaceSettings(stable_samples=1), segmenter=segmenter)
+    pipeline = ParkingSpacePipeline(SpaceSettings(stable_samples=1, classifier_path=None), segmenter=segmenter)
     item = pipeline.process(SimpleNamespace(shape=(100, 100, 3)), [])[0]
     assert item.status == SpaceStatus.uncertain
     assert item.occupancy_confidence is None

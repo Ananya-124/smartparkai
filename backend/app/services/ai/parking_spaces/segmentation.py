@@ -54,11 +54,13 @@ def parse_segments(result, class_id: int, threshold: float, diagnostics=None) ->
     return found
 
 
-def crop_bay(image, box):
-    """PIL image crop with context, shared by training and inference."""
+def crop_bay(image, box, context_ratio: float = 0.1):
+    """PIL crop with configurable context; default preserves existing callers."""
     width, height = image.size
     x1, y1, x2, y2 = box
-    dx, dy = (x2 - x1) * .1, (y2 - y1) * .1
+    if not 0 <= context_ratio <= 1:
+        raise ValueError("Invalid bay crop context")
+    dx, dy = (x2 - x1) * context_ratio, (y2 - y1) * context_ratio
     bounds = (max(0, int((x1 - dx) * width)), max(0, int((y1 - dy) * height)),
               min(width, int((x2 + dx) * width)), min(height, int((y2 + dy) * height)))
     if bounds[2] <= bounds[0] or bounds[3] <= bounds[1]:

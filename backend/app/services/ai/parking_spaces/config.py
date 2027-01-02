@@ -11,7 +11,8 @@ load_dotenv(BACKEND / ".env", override=False)
 
 class SpaceSettings(BaseModel):
     model_path: str | None = None
-    classifier_path: str | None = None
+    classifier_path: str | None = "models/mobilenetv3_pklot_best.pt"
+    classifier_crop_context: float = Field(default=0.1, ge=0, le=1)
     class_name: str = "parking_space"
     detection_threshold: float = Field(default=0.65, gt=0, le=1)
     occupancy_threshold: float = Field(default=0.75, gt=0, le=1)

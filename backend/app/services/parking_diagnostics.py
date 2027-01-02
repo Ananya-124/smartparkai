@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from app.services.ai.parking_spaces.config import space_settings
 from app.services.ai.parking_spaces.detection import ParkingSpaceDetector
-from app.services.ai.parking_spaces.classification import BayVisualClassifier
+from app.services.ai.parking_spaces.classification import BayVisualClassifier, IMAGE_SIZE
 from app.services.ai.parking_spaces.checkpoints import ParkingModelError
 from app.services.ai.parking_spaces.segmentation import crop_bay
 from app.services.ai.parking_spaces.geometry import bounding_box, validate_polygon, simplify_polygon
@@ -146,7 +146,9 @@ def run_diagnostics(video, output, interval=1.0, max_frames=12, probe_conf=.1, p
         try:
             classifier = BayVisualClassifier(config)
             classifier_info = {"available": True, "names": classifier.names,
-                               "training_imgsz": (getattr(classifier.model, "ckpt", {}) or {}).get("train_args", {}).get("imgsz")}
+                               "architecture": "torchvision MobileNetV3-Large",
+                               "training_imgsz": IMAGE_SIZE,
+                               "device": str(classifier.device)}
         except ParkingModelError as exc:
             classifier_info = {"available": False, "reason": str(exc)}
     ckpt = getattr(detector.model, "ckpt", {}) or {}
@@ -186,14 +188,14 @@ def run_diagnostics(video, output, interval=1.0, max_frames=12, probe_conf=.1, p
                             continue
                         polygon = validate_polygon(simplify_polygon(candidate["mask_xy_normalized"]))
                         box = bounding_box(polygon)
-                        crop = crop_bay(Image.fromarray(frame[:, :, ::-1]), box)
+                        crop = crop_bay(Image.fromarray(frame[:, :, ::-1]), box,
+                                        context_ratio=classifier.crop_context)
                         label, score = classifier.classify(frame, box)
                         candidate["classifier_probe"] = {"crop_size": list(crop.size), "top1": label,
                                                          "top1_confidence": score}
-                    predictor = getattr(classifier.model, "predictor", None)
-                    if predictor is not None:
-                        classifier_info["inference_imgsz"] = list(predictor.imgsz)
-                        classifier_info["transforms"] = str(predictor.transforms)
+                    classifier_info["inference_imgsz"] = [IMAGE_SIZE, IMAGE_SIZE]
+                    classifier_info["transforms"] = (
+                        "RGB ImageOps.pad (bilinear, neutral gray) + ImageNet normalization")
                 for name, variant in variants.items():
                     stats = variant["stats"]
                     totals[name]["boxes"] += stats["box_count"]

@@ -11,11 +11,17 @@ from app.db.base import utc_now
 from app.db.session import get_db
 from app.schemas import analytics as s
 from app.services import parking_analytics as service
+from app.services.pklot_demo_reference import demo_summary
 
 router = APIRouter(prefix="/api/v1", tags=["parking analytics"])
 DB = Annotated[Session, Depends(get_db)]
 Date = Annotated[AwareDatetime | None, Query()]
 Period = Literal["hour", "day", "week"]
+
+
+@router.get("/demo/pklot-sunny-reference")
+def pklot_demo_reference_summary():
+    return demo_summary()
 
 
 def window(start, end, days=30):

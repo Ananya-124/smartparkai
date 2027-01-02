@@ -20,6 +20,15 @@ function page() { return render(<MemoryRouter initialEntries={['/recommendations
 describe('recommendations', () => {
   it('renders returned recommendations and submits preferences', async () => {
     const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.includes('/demo/pklot-sunny-reference')) return response({
+        label: 'PKLot historical demo reference', source_site: 'PUCPR', weather: 'Sunny',
+        capture_date: '2012-09-11', frame_count: 10, average_available_per_frame: 25.6,
+        average_occupied_per_frame: 73.6, average_unknown_per_frame: 0.8, frames: [],
+        latest_reference: { frame_number: 5, source_capture_time: '2012-09-11 18:18:05', source_image: 'frame.jpg',
+          total_spaces: 100, known_spaces: 100, available: 9, occupied: 91, unknown: 0 },
+        recommendation_status: 'historical_reference_only',
+        recommendation_note: 'This 2012 PKLot reference is not current availability.',
+      })
       if (url.includes('/recommendations/evaluate')) return response({
         items: [facility], freshness_minutes: 15, ranking: 'Ranked by confirmed availability.',
       })
@@ -29,6 +38,9 @@ describe('recommendations', () => {
     page()
     await screen.findByText('Recommended', { selector: 'span' })
     expect(screen.getByText('Recent manual observations.')).toBeInTheDocument()
+    expect(await screen.findByText('Demo recommendation context')).toBeInTheDocument()
+    expect(screen.getByText('Available in reference').nextElementSibling).toHaveTextContent('9')
+    expect(screen.getByText(/not current availability/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Vehicle type'), { target: { value: 'car' } })
     fireEvent.click(screen.getByLabelText('Accessibility required'))
     fireEvent.click(screen.getByRole('button', { name: 'Evaluate facilities' }))

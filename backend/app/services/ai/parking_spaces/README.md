@@ -28,7 +28,7 @@ cd backend
 
 The latest endpoint returns 404 before any result has been saved. Space history is paginated. A space's individual occupancy is its last observed state, so check its timestamp and the latest result before treating it as current. Processing status is process-local. Run one backend worker as in Phase 3.
 
-See the training guide for dataset preparation and held-out evaluation. No trained weights or accuracy measurements are included.
+See the training guide for dataset preparation and held-out evaluation. The occupancy checkpoint is available locally as `models/mobilenetv3_pklot_best.pt`; its PKLot test metrics do not establish real-world CCTV accuracy.
 
 
 ## Step 3.2 integration
@@ -36,11 +36,12 @@ See the training guide for dataset preparation and held-out evaluation. No train
 Set these paths in backend/.env. Paths are relative to backend and process environment variables take precedence.
 
     PARKING_SPACE_MODEL_PATH=models/parking-bays.pt
-    PARKING_SPACE_CLASSIFIER_PATH=models/bay-occupancy.pt
+    PARKING_SPACE_CLASSIFIER_PATH=models/mobilenetv3_pklot_best.pt
+    PARKING_SPACE_CLASSIFIER_CROP_CONTEXT=0.1
 
 Restart the API after changing the paths. The existing vehicle model remains configured separately through AI_MODEL_PATH. A missing or invalid segmentation checkpoint disables bay inference while vehicle processing continues. A missing or invalid occupancy classifier leaves detected bays uncertain. Check the camera parking-spaces/status endpoint for warnings. Database failures stop parking persistence and are reported there.
 
-The segmenter receives sampled BGR frames and returns normalized bay polygons. A padded crop is classified for each bay. Vehicle overlap, image quality and confidence can force uncertainty. Consecutive consistent samples are required before a stable status is reported. Space IDs are matched per camera. Results and history are saved periodically, including the final pending sample.
+The segmenter receives sampled BGR frames and returns normalized bay polygons. Each crop is classified by the PyTorch MobileNetV3-Large checkpoint. It uses RGB, aspect-preserving 160x160 ImageOps.pad, bilinear interpolation, RGB (128,128,128) padding, and ImageNet normalization. The existing crop adds contextual margin controlled by PARKING_SPACE_CLASSIFIER_CROP_CONTEXT (default 0.1). The MobileNet training data used pre-segmented PKLot bay images, so this contextual inference crop is a domain difference; setting the value to 0 disables added context. Vehicle overlap, image quality and confidence can force uncertainty. Consecutive consistent samples are required before a stable status is reported. Space IDs are matched per camera. Results and history are saved periodically, including the final pending sample.
 
 Migration 0003 supplies the existing parking-space tables. Review the migration and check the current database revision before enabling persistence. No migration is run by application startup. Applying it to Supabase requires a separate deliberate operation.
 

@@ -4,9 +4,11 @@ from uuid import UUID, uuid4
 from pydantic import AwareDatetime
 import logging
 import shutil
+import csv
+from io import StringIO
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -15,7 +17,10 @@ from app.db import models as m
 from app.db.recordings import Recording, RecordingFrame
 from app.db.session import get_db
 from app.db.base import utc_now
-from app.services.recorded_video import recording_config, inspect_video, worker
+from app.services.recorded_video import annotate_frame, recording_config, inspect_video, worker
+from app.services.pklot_demo_reference import get_reference, render_reference_image
+from app.services.recording_analysis import recording_analysis
+from app.services.ai.types import Detection
 from app.services.parking_diagnostics import enabled as diagnostics_enabled, jobs as diagnostic_jobs
 import json
 from app.schemas.recordings import RecordingRead, FrameRead, RecordingPage, FramePage, CaptureTimeUpdate
@@ -149,6 +154,40 @@ def frames(recording_id: UUID, db: DB, limit: Annotated[int, Query(ge=1, le=100)
     return dict(items=items, total=total, limit=limit, offset=offset)
 
 
+def build_recording_analysis(recording_id: UUID, db: Session):
+    row = get_recording(db, recording_id)
+    video_path = recording_config().root / row.id / ("source" + row.extension)
+    if not video_path.is_file():
+        raise HTTPException(404, "Recording video is unavailable.")
+    saved_frames = db.scalars(select(RecordingFrame).where(
+        RecordingFrame.recording_id == row.id).order_by(RecordingFrame.frame_number)).all()
+    return row, recording_analysis(video_path, saved_frames, row.status)
+
+
+@router.get("/{recording_id}/analysis")
+def analysis(recording_id: UUID, db: DB):
+    _, result = build_recording_analysis(recording_id, db)
+    return result
+
+
+@router.get("/{recording_id}/analysis-report")
+def analysis_report(recording_id: UUID, db: DB):
+    row, result = build_recording_analysis(recording_id, db)
+    if not result["frames"]:
+        raise HTTPException(409, "No sampled frame analysis is available yet.")
+    output = StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["source", "frame_number", "video_time_seconds", "total_spaces", "known_spaces",
+                     "available", "occupied", "unknown", "occupancy_percentage"])
+    for item in result["frames"]:
+        writer.writerow([result["source_label"], item["frame_number"], item["video_time_seconds"],
+                         item["total_spaces"], item["known_spaces"], item["available"], item["occupied"],
+                         item["unknown"], item["occupancy_percentage"]])
+    output.seek(0)
+    return StreamingResponse(iter([output.getvalue()]), media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="smartpark-analysis-{row.id[:8]}.csv"'})
+
+
 @router.get("/{recording_id}/source")
 def source(recording_id: UUID, db: DB):
     row = get_recording(db, recording_id)
@@ -167,6 +206,90 @@ def image(recording_id: UUID, frame_number: int, db: DB):
     if not path.is_file():
         raise HTTPException(404, "Frame image is unavailable.")
     return FileResponse(path, media_type="image/jpeg")
+
+
+@router.get("/{recording_id}/frames/{frame_number}/vehicles")
+def frame_vehicles(recording_id: UUID, frame_number: int, db: DB):
+    row = get_recording(db, recording_id)
+    if frame_number < 0 or db.get(RecordingFrame, (row.id, frame_number)) is None:
+        raise HTTPException(404, "Frame not found.")
+    path = recording_config().root / row.id / "frames" / (str(frame_number) + ".vehicles.json")
+    if not path.is_file():
+        # Existing recordings created before vehicle results were added have
+        # no sidecar; distinguish them from a completed zero-detection frame.
+        return {"status": "not_recorded", "count": 0,
+                "counts_by_class": {"car": 0, "motorcycle": 0, "bus": 0, "truck": 0}, "items": []}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raise HTTPException(500, "Vehicle results are unavailable for this frame.") from None
+
+
+@router.get("/{recording_id}/frames/{frame_number}/vehicles/image")
+def frame_vehicles_image(recording_id: UUID, frame_number: int, db: DB):
+    row = get_recording(db, recording_id)
+    if frame_number < 0 or db.get(RecordingFrame, (row.id, frame_number)) is None:
+        raise HTTPException(404, "Frame not found.")
+    folder = recording_config().root / row.id
+    sidecar = folder / "frames" / (str(frame_number) + ".vehicles.json")
+    source = folder / ("source" + row.extension)
+    if not sidecar.is_file() or not source.is_file():
+        raise HTTPException(404, "Vehicle overlay is unavailable for this frame.")
+    try:
+        results = json.loads(sidecar.read_text(encoding="utf-8"))
+        if results.get("status") != "available":
+            raise HTTPException(404, "Vehicle overlay is unavailable for this frame.")
+        import cv2
+        capture = cv2.VideoCapture(str(source))
+        try:
+            capture.set(cv2.CAP_PROP_POS_FRAMES, frame_number)
+            ok, frame = capture.read()
+        finally:
+            capture.release()
+        if not ok or frame is None:
+            raise HTTPException(422, "Could not decode the selected recording frame.")
+        vehicles = [Detection(item.get("track_id"), item["vehicle_class"], float(item["confidence"]),
+                              tuple(float(value) for value in item["box"]))
+                    for item in results.get("items", [])]
+        image = annotate_frame(frame, [], vehicles)
+        ok, encoded = cv2.imencode(".jpg", image)
+        if not ok:
+            raise HTTPException(500, "Could not encode the vehicle overlay.")
+        from fastapi.responses import Response
+        return Response(encoded.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+        raise HTTPException(500, "Vehicle overlay is unavailable for this frame.") from None
+
+
+def pklot_reference_target(recording_id, frame_number, db):
+    row = get_recording(db, recording_id)
+    if frame_number < 0 or db.get(RecordingFrame, (row.id, frame_number)) is None:
+        raise HTTPException(404, "Frame not found.")
+    video_path = recording_config().root / row.id / ("source" + row.extension)
+    if not video_path.is_file():
+        raise HTTPException(404, "Recording video is unavailable.")
+    return video_path, get_reference(video_path, frame_number)
+
+
+@router.get("/{recording_id}/frames/{frame_number}/pklot-reference")
+def frame_pklot_reference(recording_id: UUID, frame_number: int, db: DB):
+    _, reference = pklot_reference_target(recording_id, frame_number, db)
+    if not reference["available"]:
+        return reference
+    return {key: value for key, value in reference.items() if key != "spaces"}
+
+
+@router.get("/{recording_id}/frames/{frame_number}/pklot-reference/image")
+def frame_pklot_reference_image(recording_id: UUID, frame_number: int, db: DB):
+    video_path, reference = pklot_reference_target(recording_id, frame_number, db)
+    if not reference["available"]:
+        raise HTTPException(404, "No verified PKLot reference matches this recording frame.")
+    try:
+        content = render_reference_image(video_path, frame_number, reference)
+    except ValueError:
+        raise HTTPException(422, "Could not render the matched PKLot reference frame.") from None
+    from fastapi.responses import Response
+    return Response(content, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.delete("/{recording_id}", status_code=204)

@@ -5,7 +5,7 @@ from app.services.ai.types import Detection, ProcessingError
 
 class VehicleDetector:
     """One model and persistent ByteTrack state per processing run."""
-    def __init__(self, config: AISettings):
+    def __init__(self, config: AISettings, confidence: float | None = None):
         if not Path(config.weights).is_file():
             raise ProcessingError("Model weights not found. Configure AI_MODEL_PATH.")
         try:
@@ -20,7 +20,7 @@ class VehicleDetector:
         if not self.classes:
             raise ProcessingError("Configured vehicle classes do not match the model.")
         self.names = names
-        self.confidence = config.confidence
+        self.confidence = config.confidence if confidence is None else confidence
 
     def track(self, frame) -> list[Detection]:
         result = self.model.track(frame, persist=True, tracker="bytetrack.yaml", classes=self.classes,

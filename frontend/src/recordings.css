@@ -6,3 +6,36 @@ progress { width: min(100%, 380px); accent-color: #245fca; }
 .diagnostic-controls { margin: 16px 0; align-items: end; }
 .diagnostic-controls label { display: grid; gap: 5px; font-size: 13px; }
 @media (max-width: 620px) { .recording-row { flex-direction: column; align-items: stretch; } }
+.recording-insights { display: grid; gap: 16px; margin-top: 18px; }
+.recording-insights .panel-heading h2 { margin: 0; }
+.recording-insights .panel-heading p { margin: 5px 0 0; }
+.recording-insights .panel-heading > a { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.recording-insight-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.recording-insight-kpis > div { display: grid; gap: 5px; padding: 13px; border: 1px solid #e0e7f1; border-radius: 9px; }
+.recording-insight-kpis span { color: #637792; font-size: .9rem; }
+.recording-insight-kpis strong { font-size: 1.25rem; }
+.recording-chart-scroll { overflow-x: auto; border: 1px solid #e3e9f2; border-radius: 10px; padding: 12px; }
+.recording-chart { display: flex; align-items: end; gap: 7px; min-height: 150px; min-width: max-content; }
+.chart-column { width: 48px; height: 142px; text-align: center; }
+.chart-column > a, .chart-column > button { display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 4px; height: 100%; width: 100%; padding: 0 4px; border: 0; background: transparent; color: inherit; }
+.chart-column.selected { background: #f1f6ff; border-radius: 7px; }
+.stacked-bar { display: flex; flex-direction: column; justify-content: end; width: 26px; height: 100px; overflow: hidden; border-radius: 5px 5px 2px 2px; background: #edf1f6; }
+.stacked-bar > span { display: block; width: 100%; min-height: 0; }
+.bar-available { background: #35ad72; }
+.bar-occupied { background: #df5360; }
+.bar-unknown { background: #e8b938; }
+.chart-frame-label { font-size: .8rem; font-weight: 700; }
+.chart-column small { color: #71829a; font-size: .72rem; }
+.chart-legend { display: flex; gap: 16px; flex-wrap: wrap; color: #526986; font-size: .87rem; }
+.chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.recording-recommendation { padding: 14px; border-left: 4px solid #2a73e8; background: #f3f7ff; border-radius: 7px; }
+.recording-recommendation p { margin: 7px 0; }
+.recording-recommendation .text-button { display: inline-flex; gap: 6px; align-items: center; }
+.recording-insight-links { display: flex; flex-wrap: wrap; gap: 9px; }
+.recording-insight-links .secondary-button { display: inline-flex; align-items: center; }
+.selected-insight { padding: 9px 11px; border-radius: 7px; background: #f5f7fa; }
+@media (max-width: 700px) {
+  .recording-insight-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recording-insights .panel-heading { align-items: flex-start; flex-direction: column; }
+}

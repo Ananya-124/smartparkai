@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from starlette.concurrency import run_in_threadpool
 from app.api.detection import router as detection_router
+from app.api.camera_layouts import router as camera_layouts_router
 from app.api.parking_spaces import router as parking_spaces_router
 from app.api.recordings import router as recordings_router
 from app.api.analytics import router as analytics_router
@@ -28,6 +29,7 @@ app.include_router(router)
 app.include_router(v1_router)
 app.include_router(my_parking_router)
 app.include_router(detection_router)
+app.include_router(camera_layouts_router)
 app.include_router(parking_spaces_router)
 app.include_router(recordings_router)
 app.include_router(analytics_router)

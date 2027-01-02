@@ -34,6 +34,49 @@ export interface Frame {
   video_time_seconds: number
   spaces: Space[]
 }
+export interface VehicleFrame {
+  status: 'available' | 'unavailable' | 'not_recorded'
+  count: number
+  counts_by_class: { car: number; motorcycle: number; bus: number; truck: number }
+  items: { track_id: number | null; vehicle_class: string; confidence: number; box: [number, number, number, number] }[]
+}
+export interface PKLotReference {
+  available: boolean
+  reason?: 'video_mismatch' | 'frame_mismatch'
+  label?: string
+  source_image?: string
+  source_label_file?: string
+  perceptual_hash_distance?: number
+  mean_absolute_pixel_error_rgb?: number
+  total_spaces?: number
+  known_spaces?: number
+  available_spaces?: number
+  occupied_spaces?: number
+  unknown_spaces?: number
+}
+export interface RecordingAnalysisFrame {
+  frame_number: number
+  video_time_seconds: number
+  source: 'pklot_ground_truth_reference' | 'production_ai'
+  total_spaces: number
+  known_spaces: number
+  available: number
+  occupied: number
+  unknown: number
+  occupancy_percentage: number | null
+}
+export interface RecordingAnalysis {
+  status: Recording['status']
+  source: 'pklot_ground_truth_reference' | 'production_ai'
+  source_label: string
+  scope_note: string
+  frame_count: number
+  averages_per_frame: { total_spaces: number | null; known_spaces: number | null; available: number | null;
+    occupied: number | null; unknown: number | null }
+  recommendation: { status: string; frame_number: number | null; video_time_seconds: number | null;
+    available: number | null; message: string }
+  frames: RecordingAnalysisFrame[]
+}
 const base = '/api/v1/recordings'
 async function call<T>(path: string, method = 'GET'): Promise<T> {
   const res = await fetch(apiUrl(base + path), { method, cache: 'no-store' })
@@ -56,6 +99,12 @@ export const recordingApi = {
   start: (id: string) => call<Recording>('/' + id + '/start', 'POST'),
   remove: (id: string) => call<void>('/' + id, 'DELETE'),
   frames: (id: string, offset = 0) => call<Page<Frame>>('/' + id + '/frames?limit=100&offset=' + offset),
+  vehicles: (id: string, number: number) => call<VehicleFrame>('/' + id + '/frames/' + number + '/vehicles'),
+  vehicleImage: (id: string, number: number) => apiUrl(base + '/' + id + '/frames/' + number + '/vehicles/image'),
+  pklotReference: (id: string, number: number) => call<PKLotReference>('/' + id + '/frames/' + number + '/pklot-reference'),
+  pklotReferenceImage: (id: string, number: number) => apiUrl(base + '/' + id + '/frames/' + number + '/pklot-reference/image'),
+  analysis: (id: string) => call<RecordingAnalysis>('/' + id + '/analysis'),
+  analysisReport: (id: string) => apiUrl(base + '/' + id + '/analysis-report'),
   image: (id: string, number: number) => apiUrl(base + '/' + id + '/frames/' + number + '/image'),
   source: (id: string) => apiUrl(base + '/' + id + '/source'),
   captureTime: async (id: string, capture_started_at: string, camera_id?: number): Promise<Recording> => {

@@ -9,11 +9,13 @@ import { AnalyticsPage } from './pages/AnalyticsPage'
 import { PredictionsPage } from './pages/PredictionsPage'
 import { RecommendationsPage } from './pages/RecommendationsPage'
 import { MyParkingPage } from './pages/MyParkingPage'
+import { CameraLayoutPage } from './pages/CameraLayoutPage'
 export default function App() {
   return (
     <Routes><Route element={<Layout />}>
       <Route index element={<Overview />} />
       <Route path="cctv-cameras" element={<CamerasPage />} />
+      <Route path="cctv-cameras/:cameraId/parking-layout" element={<CameraLayoutPage />} />
       <Route path="live-parking" element={<LiveParkingPage />} />
       <Route path="recordings" element={<RecordingsPage />} />
       <Route path="analytics" element={<AnalyticsPage />} />

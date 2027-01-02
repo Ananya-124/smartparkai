@@ -19,10 +19,7 @@ def test_real_checkpoint_roundtrip(tmp_path):
 
     torch.set_num_threads(2)
     package = distribution("ultralytics")
-    for task, classes, filename in [
-        ("seg", ["parking_space"], "segment.pt"),
-        ("cls", ["available", "occupied"], "classify.pt"),
-    ]:
+    for task, classes, filename in [("seg", ["parking_space"], "segment.pt")]:
         original = Path(package.locate_file(f"ultralytics/cfg/models/11/yolo11-{task}.yaml"))
         cfg = yaml.safe_load(original.read_text(encoding="utf-8"))
         cfg["nc"], cfg["scale"] = len(classes), "n"
@@ -32,8 +29,15 @@ def test_real_checkpoint_roundtrip(tmp_path):
         model.model.names = dict(enumerate(classes))
         model.save(str(tmp_path / filename))
 
+    from torch import nn
+    from torchvision.models import mobilenet_v3_large
+    occupancy_model = mobilenet_v3_large(weights=None)
+    occupancy_model.classifier[-1] = nn.Linear(occupancy_model.classifier[-1].in_features, 2)
+    torch.save({"model": occupancy_model.state_dict(), "class_names": ["Empty", "Occupied"],
+                "image_size": 160, "epoch": 1, "best_f1": .99}, tmp_path / "mobilenet.pt")
+
     config = SpaceSettings(model_path=str(tmp_path / "segment.pt"),
-                           classifier_path=str(tmp_path / "classify.pt"))
+                           classifier_path=str(tmp_path / "mobilenet.pt"))
     detector, classifier = ParkingSpaceDetector(config), BayVisualClassifier(config)
     frame = np.zeros((128, 128, 3), dtype=np.uint8)
     assert isinstance(detector.detect(frame), list)

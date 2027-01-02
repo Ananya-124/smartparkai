@@ -49,6 +49,10 @@ def test_shared_scene_views_never_cross_splits():
 
 
 def test_missing_weights_and_task_validation(tmp_path, monkeypatch):
+    import torch
+    from torch import nn
+    from torchvision.models import mobilenet_v3_large
+
     missing = str(tmp_path / "missing.pt")
     config = SpaceSettings(model_path=missing, classifier_path=missing)
     with pytest.raises(ValueError, match="unavailable"):
@@ -57,19 +61,25 @@ def test_missing_weights_and_task_validation(tmp_path, monkeypatch):
         BayVisualClassifier(config)
     with pytest.raises(ValueError, match="Local weights"):
         model_for(missing, "segment")
-    path = tmp_path / "model.pt"
-    path.write_bytes(b"mock checkpoint")
+
+    model = mobilenet_v3_large(weights=None)
+    model.classifier[-1] = nn.Linear(model.classifier[-1].in_features, 2)
+    path = tmp_path / "mobilenet.pt"
+    torch.save({"model": model.state_dict(), "class_names": ["Empty", "Occupied"],
+                "image_size": 160, "epoch": 1, "best_f1": .99}, path)
+    segment_path = tmp_path / "segment.pt"
+    segment_path.write_bytes(b"mock segmentation checkpoint")
+    config = SpaceSettings(model_path=str(segment_path), classifier_path=str(path))
     fake = SimpleNamespace(task="segment", names={0: "parking_space"})
     monkeypatch.setitem(sys.modules, "ultralytics", SimpleNamespace(YOLO=lambda _: fake))
-    config = SpaceSettings(model_path=str(path), classifier_path=str(path))
     assert ParkingSpaceDetector(config).class_id == 0
-    with pytest.raises(ValueError, match="classification"):
-        BayVisualClassifier(config)
-    fake.task, fake.names = "classify", {0: "available", 1: "occupied"}
-    assert BayVisualClassifier(config).names[0] == "available"
-    fake.names = {0: "car", 1: "truck"}
-    with pytest.raises(ValueError, match="available and occupied"):
-        BayVisualClassifier(config)
+    assert BayVisualClassifier(config).names == {0: "available", 1: "occupied"}
+
+    bad_path = tmp_path / "bad-classes.pt"
+    torch.save({"model": model.state_dict(), "class_names": ["car", "truck"],
+                "image_size": 160}, bad_path)
+    with pytest.raises(ValueError, match="incompatible"):
+        BayVisualClassifier(SpaceSettings(model_path=missing, classifier_path=str(bad_path)))
 
 
 def test_threshold_and_metrics():

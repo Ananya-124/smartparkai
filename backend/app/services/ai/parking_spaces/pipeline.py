@@ -65,6 +65,7 @@ def create_pipeline(known=None):
             classifier = BayVisualClassifier(config)
         except ParkingModelError as exc:
             warning = str(exc)
+            logger.error("Parking occupancy classifier unavailable: %s", warning)
     else:
         warning = "Parking occupancy classifier is not configured; occupancy remains uncertain."
     pipeline = ParkingSpacePipeline(config, known, detector, classifier, load_classifier=False)

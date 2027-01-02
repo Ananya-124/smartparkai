@@ -93,3 +93,22 @@ export interface CameraCreate {
   parking_capacity: number | null
   stream_url: string | null
 }
+
+export interface CameraLayoutBay {
+  bay_id: string
+  polygon: [number, number][]
+  created_at: string
+  updated_at: string
+}
+
+export interface CameraParkingLayout {
+  layout_id: string
+  camera_id: number
+  reference_width: number
+  reference_height: number
+  active: boolean
+  has_reference_frame: boolean
+  created_at: string
+  updated_at: string
+  bays: CameraLayoutBay[]
+}

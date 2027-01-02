@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Cctv, Play, Square, Upload, MonitorPlay } from 'lucide-react'
+import { Cctv, Play, Square, Upload, MonitorPlay, MapPinned } from 'lucide-react'
 import type { Camera } from '../types/camera'
 import { cameraApi, errorMessage, isActive } from '../services/cameraApi'
 import { useCameraState } from '../hooks/useCameraState'
@@ -50,6 +50,7 @@ export function CameraCard({ camera, onChange }: { camera: Camera; onChange: () 
       <div className="panel-icon"><Cctv size={21} /></div>
       <div className="camera-title"><h2>{camera.name}</h2><p>{camera.camera_type} · Facility #{camera.facility_id}</p></div>
       <Link className="text-button" to={`/live-parking?camera=${camera.id}`}><MonitorPlay size={16} /> Monitor</Link>
+      <Link className="text-button" to={`/cctv-cameras/${camera.id}/parking-layout`}><MapPinned size={16} /> Bay layout</Link>
     </div>
     <ApiNotice loading={state.loading} error={state.error} retry={state.refresh} />
     {!state.error && <div className="camera-states">

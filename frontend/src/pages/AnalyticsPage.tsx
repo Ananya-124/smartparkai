@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { analyticsApi, percent, type FacilityAnalytics, type Trend } from '../services/analyticsApi'
 import { OccupancyChart } from '../components/OccupancyChart'
+import { PKLotDemoContext } from '../components/PKLotDemoContext'
+import { RecordingInsights } from '../components/RecordingInsights'
+import { useSearchParams } from 'react-router-dom'
 
 function dateString(date: Date) { return date.toISOString().slice(0, 10) }
 function initial() {
@@ -11,6 +14,8 @@ function bounds(range: { start: string; end: string }) {
   return [range.start + 'T00:00:00Z', new Date(Date.parse(range.end + 'T00:00:00Z') + 86400000).toISOString()] as const
 }
 export function AnalyticsPage() {
+  const [searchParams] = useSearchParams()
+  const recordingId = searchParams.get('recording')
   const [draft, setDraft] = useState(initial)
   const [range, setRange] = useState(initial)
   const [facilities, setFacilities] = useState<FacilityAnalytics[]>([])
@@ -50,6 +55,8 @@ export function AnalyticsPage() {
   return <>
     <div className="page-heading"><div className="eyebrow section-eyebrow">HISTORICAL OPERATIONS</div>
       <h1>Parking analytics</h1><p>Review recorded occupancy observations by facility. All periods use UTC.</p></div>
+    {recordingId && <RecordingInsights id={recordingId} />}
+    {!recordingId && <PKLotDemoContext mode="analytics" />}
     <section className="panel register-panel">
       <form className="form-grid" onSubmit={e => { e.preventDefault(); setRange({ ...draft }) }}>
         <label>Start date (UTC)<input type="date" required value={draft.start} onChange={e => setDraft({ ...draft, start: e.target.value })} /></label>

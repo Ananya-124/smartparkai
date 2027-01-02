@@ -7,12 +7,14 @@ from uuid import uuid4
 import logging
 import os
 import math
+import json
 
 from sqlalchemy import select, update, delete
 from app.db.base import utc_now
 from app.db.recordings import Recording, RecordingFrame
 from app.db.session import session_factory
-from app.services.ai.config import BACKEND
+from app.services.ai.config import BACKEND, ai_settings
+from app.services.ai.detector import VehicleDetector
 from app.services.ai.parking_spaces.config import space_settings
 from app.services.ai.parking_spaces.pipeline import ParkingSpacePipeline
 from app.services.ai.parking_spaces.detection import ParkingSpaceDetector
@@ -82,7 +84,21 @@ def serialize_spaces(spaces):
                  occupancy_confidence=s.occupancy_confidence) for s in spaces]
 
 
-def annotate_frame(frame, spaces):
+def serialize_vehicles(vehicles):
+    return [dict(track_id=v.track_id, vehicle_class=v.vehicle_class, confidence=v.confidence,
+                 box=list(v.box)) for v in vehicles]
+
+
+def vehicle_summary(vehicles, status="available"):
+    counts = {name: 0 for name in ("car", "motorcycle", "bus", "truck")}
+    for vehicle in vehicles:
+        if vehicle.vehicle_class in counts:
+            counts[vehicle.vehicle_class] += 1
+    return {"status": status, "count": len(vehicles), "counts_by_class": counts,
+            "items": serialize_vehicles(vehicles)}
+
+
+def annotate_frame(frame, spaces, vehicles=()):
     import cv2
     import numpy as np
     out = frame.copy()
@@ -95,6 +111,15 @@ def annotate_frame(frame, spaces):
         x, y = pts.min(axis=0)
         cv2.putText(out, space.status.value.upper(), (int(x), max(20, int(y))),
                     cv2.FONT_HERSHEY_SIMPLEX, max(.6, w / 1600), color, 2)
+    # Vehicle boxes are an independent visual layer; they do not create or
+    # change parking-space polygons or occupancy labels.
+    for vehicle in vehicles:
+        x1, y1, x2, y2 = (int(round(value)) for value in vehicle.box)
+        color = (255, 145, 35)
+        cv2.rectangle(out, (x1, y1), (x2, y2), color, max(2, w // 800))
+        label = f"{vehicle.vehicle_class} {vehicle.confidence:.0%}"
+        cv2.putText(out, label, (x1, max(20, y1 - 5)), cv2.FONT_HERSHEY_SIMPLEX,
+                    max(.5, w / 2000), color, 2)
     return out
 
 
@@ -103,20 +128,32 @@ class ModelPool:
     def __init__(self):
         self.lock = Lock()
         self.models = None
+        self.vehicle_detector = None
+
+    def vehicles(self, frame):
+        with self.lock:
+            if self.vehicle_detector is None:
+                config = ai_settings()
+                self.vehicle_detector = VehicleDetector(config, confidence=config.recording_confidence)
+            return self.vehicle_detector.track(frame)
 
     def pipeline(self):
         with self.lock:
             if self.models is None:
                 config = space_settings()
                 segmenter = ParkingSpaceDetector(config)
-                classifier = BayVisualClassifier(config)
+                try:
+                    classifier = BayVisualClassifier(config)
+                except ParkingModelError as exc:
+                    log.error("Parking occupancy classifier unavailable: %s", exc)
+                    classifier = None
                 self.models = (config, segmenter, classifier)
             config, segmenter, classifier = self.models
         return ParkingSpacePipeline(config, segmenter=segmenter, classifier=classifier)
 
-    def process(self, pipeline, frame):
+    def process(self, pipeline, frame, vehicles=()):
         with self.lock:
-            return pipeline.process(frame, [])
+            return pipeline.process(frame, vehicles)
 
 
 class RecordingWorker:
@@ -152,7 +189,14 @@ class RecordingWorker:
                     return
                 row = db.get(Recording, recording_id)
                 extension, fps = row.extension, row.fps
-            pipeline = self.models.pipeline()
+            # Parking-space segmentation is optional and isolated. A broken
+            # bay model must not prevent the pretrained vehicle detector from
+            # processing the uploaded recording.
+            try:
+                pipeline = self.models.pipeline()
+            except Exception:
+                log.exception("Parking-space model unavailable for recording %s", recording_id)
+                pipeline = None
             cap = cv2.VideoCapture(str(folder / ("source" + extension)))
             if not cap.isOpened():
                 raise ValueError("Video could not be opened.")
@@ -167,13 +211,30 @@ class RecordingWorker:
                 timestamp = index / fps
                 if timestamp + 1e-9 >= next_time:
                     next_time = timestamp + config.sample_seconds
-                    spaces = self.models.process(pipeline, frame)
-                    image = annotate_frame(frame, spaces)
+                    try:
+                        vehicles = self.models.vehicles(frame)
+                        vehicle_result = vehicle_summary(vehicles)
+                    except Exception:
+                        log.exception("Vehicle detection unavailable for recording %s frame %s", recording_id, index)
+                        vehicles = []
+                        vehicle_result = vehicle_summary(vehicles, status="unavailable")
+                    if pipeline is None:
+                        spaces = []
+                    else:
+                        try:
+                            spaces = self.models.process(pipeline, frame, vehicles)
+                        except Exception:
+                            log.exception("Parking-space inference unavailable for recording %s frame %s", recording_id, index)
+                            pipeline = None
+                            spaces = []
+                    image = annotate_frame(frame, spaces, vehicles)
                     ok, encoded = cv2.imencode(".jpg", image)
                     if not ok:
                         raise ValueError("Annotated frame could not be encoded.")
                     target = folder / "frames" / (str(index) + ".jpg")
                     target.write_bytes(encoded.tobytes())
+                    (folder / "frames" / (str(index) + ".vehicles.json")).write_text(
+                        json.dumps(vehicle_result), encoding="utf-8")
                     with factory() as db:
                         db.add(RecordingFrame(recording_id=recording_id, frame_number=index,
                             video_time_seconds=timestamp, spaces=serialize_spaces(spaces)))
